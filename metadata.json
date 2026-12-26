@@ -1,0 +1,6 @@
+{
+  "name": "Zona de Capa",
+  "description": "Jogo Battle Royale 3D em landscape com sistema de puxada de capa, Safe Zone, parede de gel e bots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
