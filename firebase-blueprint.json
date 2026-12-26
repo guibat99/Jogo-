@@ -1,0 +1,53 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud-synced player progression, skins, and separate BR/CS ranked points.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "nickname": { "type": "string", "description": "Player display nickname (2-20 characters)." },
+        "level": { "type": "integer", "description": "Account level (>= 1)." },
+        "xp": { "type": "integer", "description": "Current XP toward next level (>= 0)." },
+        "gold": { "type": "integer", "description": "Gold currency balance (>= 0)." },
+        "unlockedSkinIds": { "type": "array", "description": "List of unlocked skin IDs (1-32 entries)." },
+        "equippedSkinId": { "type": "string", "description": "Currently equipped skin ID." },
+        "totalBooyahs": { "type": "integer", "description": "Total BR victories (>= 0)." },
+        "bestKills": { "type": "integer", "description": "Best kills in a single match (>= 0)." },
+        "bestCapaStreak": { "type": "integer", "description": "Best headshot streak in training (>= 0)." },
+        "totalMatches": { "type": "integer", "description": "Total matches played (>= 0)." },
+        "brRankPoints": { "type": "integer", "description": "Battle Royale ranked points (0-50000)." },
+        "csRankPoints": { "type": "integer", "description": "Clash Squad 4v4 ranked points (0-50000)." },
+        "csWins": { "type": "integer", "description": "Total Clash Squad series wins (>= 0)." },
+        "x1Wins": { "type": "integer", "description": "Total X1 Gladiators wins (>= 0)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "nickname",
+        "level",
+        "xp",
+        "gold",
+        "unlockedSkinIds",
+        "equippedSkinId",
+        "totalBooyahs",
+        "bestKills",
+        "bestCapaStreak",
+        "totalMatches",
+        "brRankPoints",
+        "csRankPoints",
+        "csWins",
+        "x1Wins",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user profile document storing progression, skins, and BR/CS ranks."
+    }
+  }
+}

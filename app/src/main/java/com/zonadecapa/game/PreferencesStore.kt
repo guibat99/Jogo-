@@ -53,7 +53,11 @@ class PreferencesStore(context: Context) {
             totalBooyahs = prefs.getInt(KEY_BOOYAHS, 0),
             bestKills = prefs.getInt(KEY_BEST_KILLS, 0),
             bestCapaStreak = prefs.getInt(KEY_BEST_STREAK, 0),
-            totalMatches = prefs.getInt(KEY_MATCHES, 0)
+            totalMatches = prefs.getInt(KEY_MATCHES, 0),
+            brRankPoints = prefs.getInt(KEY_BR_RANK_PTS, 0).coerceAtLeast(0),
+            csRankPoints = prefs.getInt(KEY_CS_RANK_PTS, 0).coerceAtLeast(0),
+            csWins = prefs.getInt(KEY_CS_WINS, 0).coerceAtLeast(0),
+            x1Wins = prefs.getInt(KEY_X1_WINS, 0).coerceAtLeast(0)
         )
     }
 
@@ -64,7 +68,7 @@ class PreferencesStore(context: Context) {
         return loadProfile()
     }
 
-    private fun saveProfile(p: PlayerProfile) {
+    fun saveProfile(p: PlayerProfile) {
         prefs.edit()
             .putString(KEY_NICKNAME, p.nickname)
             .putInt(KEY_LEVEL, p.level)
@@ -76,6 +80,10 @@ class PreferencesStore(context: Context) {
             .putInt(KEY_BEST_KILLS, p.bestKills)
             .putInt(KEY_BEST_STREAK, p.bestCapaStreak)
             .putInt(KEY_MATCHES, p.totalMatches)
+            .putInt(KEY_BR_RANK_PTS, p.brRankPoints.coerceIn(0, 50000))
+            .putInt(KEY_CS_RANK_PTS, p.csRankPoints.coerceIn(0, 50000))
+            .putInt(KEY_CS_WINS, p.csWins.coerceAtLeast(0))
+            .putInt(KEY_X1_WINS, p.x1Wins.coerceAtLeast(0))
             .apply()
     }
 
@@ -103,13 +111,21 @@ class PreferencesStore(context: Context) {
         isBooyah: Boolean,
         kills: Int,
         goldEarned: Int,
-        xpEarned: Int
+        xpEarned: Int,
+        brRankDelta: Int = 0,
+        csRankDelta: Int = 0,
+        csWin: Boolean = false,
+        x1Win: Boolean = false
     ): Pair<PlayerProfile, Boolean> {
         val (rewarded, leveledUp) = addRewards(goldEarned, xpEarned)
         val updated = rewarded.copy(
             totalBooyahs = rewarded.totalBooyahs + if (isBooyah) 1 else 0,
             bestKills = maxOf(rewarded.bestKills, kills),
-            totalMatches = rewarded.totalMatches + 1
+            totalMatches = rewarded.totalMatches + 1,
+            brRankPoints = (rewarded.brRankPoints + brRankDelta).coerceIn(0, 50000),
+            csRankPoints = (rewarded.csRankPoints + csRankDelta).coerceIn(0, 50000),
+            csWins = rewarded.csWins + if (csWin) 1 else 0,
+            x1Wins = rewarded.x1Wins + if (x1Win) 1 else 0
         )
         saveProfile(updated)
         return Pair(updated, leveledUp)
@@ -153,5 +169,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_BEST_KILLS = "best_kills"
         private const val KEY_BEST_STREAK = "best_streak"
         private const val KEY_MATCHES = "total_matches"
+        private const val KEY_BR_RANK_PTS = "br_rank_points"
+        private const val KEY_CS_RANK_PTS = "cs_rank_points"
+        private const val KEY_CS_WINS = "cs_wins"
+        private const val KEY_X1_WINS = "x1_wins"
     }
 }

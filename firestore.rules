@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidIntRange(value, minVal, maxVal) {
+      return value is int && value >= minVal && value <= maxVal;
+    }
+
+    function isValidUserProfile(data, ownerUid) {
+      return data.userId is string &&
+             data.userId == ownerUid &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 20 &&
+             isValidIntRange(data.level, 1, 999) &&
+             isValidIntRange(data.xp, 0, 10000000) &&
+             isValidIntRange(data.gold, 0, 100000000) &&
+             data.unlockedSkinIds is list && data.unlockedSkinIds.size() >= 1 && data.unlockedSkinIds.size() <= 32 &&
+             data.unlockedSkinIds[0] is string && data.unlockedSkinIds[0].size() <= 40 &&
+             data.equippedSkinId is string && data.equippedSkinId.size() >= 1 && data.equippedSkinId.size() <= 40 &&
+             isValidIntRange(data.totalBooyahs, 0, 1000000) &&
+             isValidIntRange(data.bestKills, 0, 1000) &&
+             isValidIntRange(data.bestCapaStreak, 0, 1000) &&
+             isValidIntRange(data.totalMatches, 0, 1000000) &&
+             isValidIntRange(data.brRankPoints, 0, 50000) &&
+             isValidIntRange(data.csRankPoints, 0, 50000) &&
+             isValidIntRange(data.csWins, 0, 1000000) &&
+             isValidIntRange(data.x1Wins, 0, 1000000) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'nickname', 'level', 'xp', 'gold',
+                         'unlockedSkinIds', 'equippedSkinId', 'totalBooyahs',
+                         'bestKills', 'bestCapaStreak', 'totalMatches',
+                         'brRankPoints', 'csRankPoints', 'csWins', 'x1Wins',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'nickname', 'level', 'xp', 'gold',
+                         'unlockedSkinIds', 'equippedSkinId', 'totalBooyahs',
+                         'bestKills', 'bestCapaStreak', 'totalMatches',
+                         'brRankPoints', 'csRankPoints', 'csWins', 'x1Wins',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'nickname', 'level', 'xp', 'gold',
+                         'unlockedSkinIds', 'equippedSkinId', 'totalBooyahs',
+                         'bestKills', 'bestCapaStreak', 'totalMatches',
+                         'brRankPoints', 'csRankPoints', 'csWins', 'x1Wins',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

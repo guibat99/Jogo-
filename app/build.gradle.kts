@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -11,8 +12,8 @@ android {
         applicationId = "com.aistudio.zonadecapa.fbrkxq"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -51,7 +52,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("glb", "gltf", "filamat", "ktx")
+        noCompress += listOf("glb", "gltf", "filamat", "ktx", "wav")
     }
 
     packaging {
@@ -76,4 +77,10 @@ dependencies {
     implementation(libs.filament.android)
     implementation(libs.gltfio.android)
     implementation(libs.filament.utils.android)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 }

@@ -63,7 +63,14 @@ import com.zonadecapa.game.AimLockState
 import com.zonadecapa.game.GamePlayMode
 import com.zonadecapa.game.GameUiState
 import com.zonadecapa.game.WeaponSlot
+import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import com.zonadecapa.game.MatchPhase
+import com.zonadecapa.game.WeaponType
 import com.zonadecapa.ui.theme.BodyGold
+import com.zonadecapa.ui.theme.BooyahGold
 import com.zonadecapa.ui.theme.CapaCrimson
 import com.zonadecapa.ui.theme.GlooCyan
 import com.zonadecapa.ui.theme.MutedText
@@ -91,9 +98,15 @@ fun CombatHudOverlay(
     onPickupLoot: () -> Unit,
     onResetTraining: () -> Unit,
     onToggleScoreboard: () -> Unit,
+    onJumpFromPlane: () -> Unit,
+    onOpenParachute: () -> Unit,
+    onToggleCsShop: () -> Unit,
+    onSelectX1Weapon: (WeaponType) -> Unit,
     onPause: () -> Unit
 ) {
     val isTraining = state.playMode == GamePlayMode.TRAINING
+    val isRoundMode = state.playMode == GamePlayMode.CLASH_SQUAD || state.playMode == GamePlayMode.GLADIATORS_X1
+    val isAirborne = state.matchPhase == MatchPhase.AIRPLANE || state.matchPhase == MatchPhase.FREEFALL || state.matchPhase == MatchPhase.PARACHUTING
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -284,21 +297,28 @@ fun CombatHudOverlay(
                     playerZ = state.playerZ,
                     playerYawDeg = state.playerYawDeg,
                     safeZone = state.safeZone,
-                    dots = state.minimapDots
+                    dots = state.minimapDots,
+                    plane = state.plane,
+                    isAirborne = isAirborne
                 )
                 Surface(
-                    color = if (state.outsideZone) CapaCrimson.copy(alpha = 0.85f) else ObsidianHud,
+                    color = if (state.outsideZone && state.matchPhase == MatchPhase.COMBAT) CapaCrimson.copy(alpha = 0.85f) else ObsidianHud,
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, if (state.outsideZone) CapaCrimson else if (isTraining) GlooCyan else SlateBorder)
+                    border = BorderStroke(1.dp, if (state.outsideZone && state.matchPhase == MatchPhase.COMBAT) CapaCrimson else if (isTraining) GlooCyan else SlateBorder)
                 ) {
-                    val label = if (isTraining) {
-                        "TREINO DE CAPA"
-                    } else {
-                        val secs = state.safeZone.timeRemaining.toInt().coerceAtLeast(0)
-                        when {
-                            state.outsideZone -> stringResource(R.string.zone_danger)
-                            state.safeZone.isShrinking -> "${stringResource(R.string.zone_closing)} ${secs}s"
-                            else -> "${stringResource(R.string.zone_waiting)} ${secs}s"
+                    val label = when {
+                        isTraining -> "TREINO DE CAPA"
+                        state.matchPhase == MatchPhase.WAITING_ISLAND -> "ILHA: ${state.phaseTimer.toInt().coerceAtLeast(0)}s"
+                        state.matchPhase == MatchPhase.AIRPLANE -> state.currentSectorName.uppercase()
+                        state.matchPhase == MatchPhase.FREEFALL || state.matchPhase == MatchPhase.PARACHUTING -> "${state.altitudeMeters.toInt()}M • ${state.currentSectorName.uppercase()}"
+                        isRoundMode -> "ROUND ${state.csRoundNumber} • ${state.currentSectorName.uppercase()}"
+                        else -> {
+                            val secs = state.safeZone.timeRemaining.toInt().coerceAtLeast(0)
+                            when {
+                                state.outsideZone -> stringResource(R.string.zone_danger)
+                                state.safeZone.isShrinking -> "${stringResource(R.string.zone_closing)} ${secs}s"
+                                else -> "${stringResource(R.string.zone_waiting)} ${secs}s"
+                            }
                         }
                     }
                     Text(
@@ -311,7 +331,7 @@ fun CombatHudOverlay(
                 }
             }
 
-            // TOP-CENTER: Training Mode live streak panel!
+            // TOP-CENTER: Training Mode OR Waiting Island / CS / X1 round scoreboard
             if (isTraining) {
                 val ts = state.trainingStats
                 Surface(
@@ -334,6 +354,162 @@ fun CombatHudOverlay(
                             modifier = Modifier.size(48.dp).testTag("reset_training_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Zerar treino", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            } else if (state.matchPhase == MatchPhase.WAITING_ISLAND) {
+                Surface(
+                    color = ObsidianHud,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, TacticalAmber),
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("ILHA DE ESPERA", style = MaterialTheme.typography.labelSmall, color = GlooCyan)
+                        Text(
+                            text = "AVIÃO EM ${state.phaseTimer.toInt().coerceAtLeast(0)}s",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TacticalAmber
+                        )
+                    }
+                }
+            } else if (isRoundMode) {
+                Surface(
+                    color = ObsidianHud,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, SlateBorder),
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("AZUL", style = MaterialTheme.typography.labelSmall, color = GlooCyan, fontWeight = FontWeight.Bold)
+                        Text("${state.csBlueScore}", style = MaterialTheme.typography.headlineMedium, color = GlooCyan)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("R${state.csRoundNumber}", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = MutedText)
+                            Text("×", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        }
+                        Text("${state.csRedScore}", style = MaterialTheme.typography.headlineMedium, color = CapaCrimson)
+                        Text("VERM.", style = MaterialTheme.typography.labelSmall, color = CapaCrimson, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Round banner flash (CS / X1)
+            if (state.roundBannerAlpha > 0.05f && state.roundBannerText.isNotBlank()) {
+                Surface(
+                    color = ObsidianHud.copy(alpha = 0.90f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, BooyahGold),
+                    modifier = Modifier.align(Alignment.Center).offset(y = (-84).dp).alpha(state.roundBannerAlpha)
+                ) {
+                    Text(
+                        text = state.roundBannerText,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = BooyahGold,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // CS Shop trigger button during CS_BUY phase
+            if (state.playMode == GamePlayMode.CLASH_SQUAD && state.matchPhase == MatchPhase.CS_BUY) {
+                Button(
+                    onClick = onToggleCsShop,
+                    colors = ButtonDefaults.buttonColors(containerColor = BooyahGold, contentColor = Color(0xFF140A00)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 108.dp)
+                        .height(48.dp)
+                        .testTag("open_cs_shop_button")
+                ) {
+                    Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("LOJA ($${state.csCoins}) • ${state.phaseTimer.toInt().coerceAtLeast(0)}s", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+
+            // X1 Gladiators weapon choice bar
+            if (state.x1WeaponChoiceOpen) {
+                Surface(
+                    color = ObsidianHud.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.5.dp, CapaCrimson),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("ESCOLHA A ARMA DO ROUND", style = MaterialTheme.typography.titleMedium, color = TacticalAmber)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WeaponType.entries.forEach { w ->
+                                Button(
+                                    onClick = { onSelectX1Weapon(w) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color(0xFF140A00)),
+                                    modifier = Modifier.height(48.dp).testTag("x1_weapon_${w.name.lowercase()}")
+                                ) {
+                                    Text(if (w == WeaponType.DESERT) "DESERT" else w.displayName, style = MaterialTheme.typography.labelLarge, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Airplane JUMP button
+            if (state.matchPhase == MatchPhase.AIRPLANE) {
+                Button(
+                    onClick = onJumpFromPlane,
+                    colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color(0xFF140A00)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 26.dp)
+                        .height(56.dp)
+                        .width(220.dp)
+                        .testTag("jump_from_plane_button")
+                ) {
+                    Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("SALTAR DO AVIÃO", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                }
+            }
+
+            // Freefall -> Open Parachute button + altitude meter
+            if (state.matchPhase == MatchPhase.FREEFALL || state.matchPhase == MatchPhase.PARACHUTING) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = ObsidianHud,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, GlooCyan)
+                    ) {
+                        Text(
+                            text = if (state.matchPhase == MatchPhase.PARACHUTING) "PARAQUEDAS • ${state.altitudeMeters.toInt()}M" else "QUEDA LIVRE • ${state.altitudeMeters.toInt()}M",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GlooCyan,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                    if (state.matchPhase == MatchPhase.FREEFALL) {
+                        Button(
+                            onClick = onOpenParachute,
+                            colors = ButtonDefaults.buttonColors(containerColor = GlooCyan, contentColor = Color(0xFF0A0F14)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.height(52.dp).width(220.dp).testTag("open_parachute_button")
+                        ) {
+                            Text("ABRIR PARAQUEDAS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -407,7 +583,7 @@ fun CombatHudOverlay(
             }
 
             // BOTTOM-LEFT: Joystick cleanly separated from Auto-Run / Kit / Gel row above it!
-            Column(
+            if (state.matchPhase != MatchPhase.AIRPLANE) Column(
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.Start
@@ -444,7 +620,7 @@ fun CombatHudOverlay(
             }
 
             // BOTTOM-CENTER: Compact loot prompt + HP/Armor + Weapon Slots
-            Column(
+            if (!isAirborne) Column(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -519,7 +695,7 @@ fun CombatHudOverlay(
             }
 
             // BOTTOM-RIGHT: Action cluster + Fire/Capa button
-            Box(modifier = Modifier.align(Alignment.BottomEnd).size(width = 216.dp, height = 188.dp)) {
+            if (!isAirborne) Box(modifier = Modifier.align(Alignment.BottomEnd).size(width = 216.dp, height = 188.dp)) {
                 HudActionButton(
                     icon = Icons.Filled.MyLocation,
                     active = state.isAds,

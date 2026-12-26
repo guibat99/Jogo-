@@ -30,25 +30,35 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zonadecapa.R
+import com.zonadecapa.game.GamePlayMode
 import com.zonadecapa.game.MatchSummary
 import com.zonadecapa.ui.theme.BooyahGold
 import com.zonadecapa.ui.theme.CapaCrimson
 import com.zonadecapa.ui.theme.GlooCyan
 import com.zonadecapa.ui.theme.MutedText
 import com.zonadecapa.ui.theme.ObsidianBg
+import com.zonadecapa.ui.theme.ObsidianHud
 import com.zonadecapa.ui.theme.ObsidianSurface
+import com.zonadecapa.ui.theme.SafeGreen
 import com.zonadecapa.ui.theme.SlateBorder
 import com.zonadecapa.ui.theme.TacticalAmber
 
 @Composable
 fun MatchResultOverlay(
     summary: MatchSummary,
+    cloudSyncStatus: String,
     onPlayAgain: () -> Unit,
     onLobby: () -> Unit
 ) {
     val accent = if (summary.isBooyah) BooyahGold else CapaCrimson
+    val isRoundMode = summary.playMode == GamePlayMode.CLASH_SQUAD || summary.playMode == GamePlayMode.GLADIATORS_X1
+    val promoted = summary.rankTierAfter.ordinal > summary.rankTierBefore.ordinal
+    val demoted = summary.rankTierAfter.ordinal < summary.rankTierBefore.ordinal
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -58,33 +68,89 @@ fun MatchResultOverlay(
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
+            .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             color = ObsidianSurface,
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+            modifier = Modifier.widthIn(max = 580.dp).fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = if (summary.isBooyah) stringResource(R.string.booyah) else stringResource(R.string.eliminated),
+                    text = summary.titleText,
                     style = MaterialTheme.typography.displayLarge,
+                    fontSize = 32.sp,
                     color = accent
                 )
-                if (!summary.isBooyah && summary.killedBy.isNotBlank()) {
+                if (isRoundMode) {
+                    Text(
+                        text = "${summary.playMode.label}  •  AZUL ${summary.csBlueScore} × ${summary.csRedScore} VERMELHO",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GlooCyan
+                    )
+                } else if (!summary.isBooyah && summary.killedBy.isNotBlank()) {
                     Text(
                         text = "Eliminado por ${summary.killedBy}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText
                     )
+                }
+
+                // Ranked delta & Tier card
+                if (summary.isRanked) {
+                    val deltaColor = if (summary.rankPointsDelta >= 0) SafeGreen else CapaCrimson
+                    val deltaText = if (summary.rankPointsDelta >= 0) "+${summary.rankPointsDelta} PTS" else "${summary.rankPointsDelta} PTS"
+                    Surface(
+                        color = ObsidianHud,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.2.dp, summary.rankTierAfter.primaryColor.copy(alpha = 0.72f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                RankEmblem(tier = summary.rankTierAfter, sizeDp = 36.dp)
+                                Column {
+                                    Text(
+                                        text = when {
+                                            promoted -> "PROMOVIDO PARA ${summary.rankTierAfter.displayName.uppercase()}!"
+                                            demoted -> "REBAIXADO PARA ${summary.rankTierAfter.displayName.uppercase()}"
+                                            else -> summary.rankTierAfter.displayName.uppercase()
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 12.sp,
+                                        color = summary.rankTierAfter.primaryColor
+                                    )
+                                    Text(
+                                        text = "${summary.newRankPoints} pts • $cloudSyncStatus",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = MutedText
+                                    )
+                                }
+                            }
+                            Text(
+                                text = deltaText,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = deltaColor,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -100,7 +166,6 @@ fun MatchResultOverlay(
                     StatCell(stringResource(R.string.stats_time), "%d:%02d".format(mins, secs), Color.White)
                 }
 
-                // Rewards chip row
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         color = BooyahGold.copy(alpha = 0.16f),
@@ -143,7 +208,7 @@ fun MatchResultOverlay(
                 }
 
                 if (summary.scoreboard.isNotEmpty()) {
-                    ScoreboardTable(rows = summary.scoreboard.take(6), maxHeightDp = 96)
+                    ScoreboardTable(rows = summary.scoreboard.take(6), maxHeightDp = 92)
                 }
 
                 Row(

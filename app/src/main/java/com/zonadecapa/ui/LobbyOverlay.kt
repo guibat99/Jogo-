@@ -3,6 +3,7 @@ package com.zonadecapa.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +67,7 @@ import com.zonadecapa.ui.theme.GlooCyan
 import com.zonadecapa.ui.theme.MutedText
 import com.zonadecapa.ui.theme.ObsidianBg
 import com.zonadecapa.ui.theme.ObsidianHud
+import com.zonadecapa.ui.theme.ObsidianSurface
 import com.zonadecapa.ui.theme.SafeGreen
 import com.zonadecapa.ui.theme.SlateBorder
 import com.zonadecapa.ui.theme.TacticalAmber
@@ -72,32 +77,37 @@ fun LobbyOverlay(
     state: GameUiState,
     onPlay: () -> Unit,
     onSelectPlayMode: (GamePlayMode) -> Unit,
+    onToggleRanked: (Boolean) -> Unit,
+    onOpenRankRoadmap: () -> Unit,
     onOpenVault: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSaveNickname: (String) -> Unit
+    onSaveNickname: (String) -> Unit,
+    onSignOut: () -> Unit
 ) {
     val p = state.profile
     var editNickOpen by remember { mutableStateOf(false) }
     var nickDraft by remember(p.nickname) { mutableStateOf(p.nickname) }
+    val supportsRanked = state.playMode == GamePlayMode.BATTLE_ROYALE || state.playMode == GamePlayMode.CLASH_SQUAD
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        ObsidianBg.copy(alpha = 0.84f),
-                        ObsidianBg.copy(alpha = 0.34f),
+                        ObsidianBg.copy(alpha = 0.86f),
+                        ObsidianBg.copy(alpha = 0.36f),
                         Color.Transparent
                     )
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        // TOP-RIGHT: Nickname, Level/XP, Gold, Booyah record, Settings
+        // TOP-RIGHT: Nickname, Level, Gold, Booyah, Sync badge, Settings, Sign-out
         Row(
-            modifier = Modifier.align(Alignment.TopEnd),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.align(Alignment.TopEnd).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -118,8 +128,8 @@ fun LobbyOverlay(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Filled.Person, contentDescription = null, tint = TacticalAmber, modifier = Modifier.size(16.dp))
-                    Text(p.nickname, style = MaterialTheme.typography.labelLarge, fontSize = 12.sp, color = Color.White, maxLines = 1)
-                    Icon(Icons.Filled.Edit, contentDescription = "Editar nickname", tint = MutedText, modifier = Modifier.size(14.dp))
+                    Text(p.nickname, style = MaterialTheme.typography.labelLarge, fontSize = 11.sp, color = Color.White, maxLines = 1)
+                    Icon(Icons.Filled.Edit, contentDescription = "Editar nickname", tint = MutedText, modifier = Modifier.size(13.dp))
                 }
             }
             Surface(
@@ -127,8 +137,8 @@ fun LobbyOverlay(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, SlateBorder)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).width(88.dp)) {
-                    Text("NVL ${p.level}", style = MaterialTheme.typography.labelLarge, fontSize = 11.sp, color = GlooCyan)
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).width(74.dp)) {
+                    Text("NVL ${p.level}", style = MaterialTheme.typography.labelLarge, fontSize = 10.sp, color = GlooCyan)
                     Spacer(modifier = Modifier.height(2.dp))
                     LinearProgressIndicator(
                         progress = { p.xpProgress },
@@ -140,56 +150,93 @@ fun LobbyOverlay(
             }
             StatChip(Icons.Filled.MonetizationOn, BooyahGold, "${p.gold}")
             StatChip(Icons.Filled.EmojiEvents, BooyahGold, "${p.totalBooyahs}")
-            StatChip(Icons.Filled.Whatshot, CapaCrimson, "${p.bestKills}")
+            Surface(
+                color = ObsidianHud,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, SafeGreen.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Filled.CloudDone, contentDescription = "Nuvem", tint = SafeGreen, modifier = Modifier.size(15.dp))
+                    Text(state.cloudSyncStatus, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = SafeGreen)
+                }
+            }
             Surface(
                 color = ObsidianHud,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, SlateBorder)
             ) {
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("lobby_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.cd_settings),
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("lobby_settings_button")) {
+                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+            Surface(
+                color = ObsidianHud,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CapaCrimson.copy(alpha = 0.45f))
+            ) {
+                IconButton(onClick = onSignOut, modifier = Modifier.testTag("lobby_signout_button")) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sair da conta", tint = CapaCrimson, modifier = Modifier.size(20.dp))
                 }
             }
         }
 
-        // LEFT: Branding, Mode Switch (Battle Royale / Treino de Capa), Vault button, Arsenal
+        // LEFT: Branding, Dual Rank Badges (BR & CS), Mode Selector + Ranked Toggle, Vault & Arsenal
         Column(
-            modifier = Modifier.align(Alignment.CenterStart),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.align(Alignment.CenterStart).widthIn(max = 520.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column {
                 Text(
-                    text = "ILHA BERMUDA • 240M",
+                    text = "ILHA BERMUDA • 4,8 KM • 50 JOGADORES",
                     style = MaterialTheme.typography.labelLarge,
+                    fontSize = 10.sp,
                     color = GlooCyan,
-                    letterSpacing = 2.2.sp
+                    letterSpacing = 1.8.sp
                 )
                 Text(
                     text = stringResource(R.string.app_name).uppercase(),
                     style = MaterialTheme.typography.displayLarge,
+                    fontSize = 34.sp,
                     color = Color.White
                 )
             }
 
-            // Mode selector (Battle Royale / Treino de Capa / Sala Local LAN)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Dual clickable Rank Pills (BR & CS) -> opens 13-tier RankRoadmapOverlay
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RankPillCard(
+                    modeLabel = "BR",
+                    points = p.brRankPoints,
+                    onClick = onOpenRankRoadmap,
+                    testTag = "rank_pill_br"
+                )
+                RankPillCard(
+                    modeLabel = "CS",
+                    points = p.csRankPoints,
+                    onClick = onOpenRankRoadmap,
+                    testTag = "rank_pill_cs"
+                )
+            }
+
+            // All 5 Mode selector pills
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 GamePlayMode.entries.forEach { pm ->
                     val active = state.playMode == pm
                     val accent = when (pm) {
-                        GamePlayMode.TRAINING -> GlooCyan
-                        GamePlayMode.LAN_BR -> SafeGreen
                         GamePlayMode.BATTLE_ROYALE -> TacticalAmber
+                        GamePlayMode.CLASH_SQUAD -> GlooCyan
+                        GamePlayMode.GLADIATORS_X1 -> CapaCrimson
+                        GamePlayMode.TRAINING -> BooyahGold
+                        GamePlayMode.LAN_BR -> SafeGreen
                     }
                     Surface(
-                        color = if (active) accent.copy(alpha = 0.26f) else ObsidianHud,
+                        color = if (active) accent.copy(alpha = 0.28f) else ObsidianHud,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(if (active) 1.6.dp else 1.dp, if (active) accent else SlateBorder),
                         modifier = Modifier
@@ -200,13 +247,13 @@ fun LobbyOverlay(
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (pm == GamePlayMode.LAN_BR) {
-                                Icon(Icons.Filled.Wifi, contentDescription = null, tint = if (active) accent else Color.White, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Filled.Wifi, contentDescription = null, tint = if (active) accent else Color.White, modifier = Modifier.size(14.dp))
                             }
                             Text(
-                                text = pm.label,
+                                text = pm.shortLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontSize = 11.sp,
                                 color = if (active) accent else Color.White,
@@ -217,16 +264,24 @@ fun LobbyOverlay(
                 }
             }
 
-            // Vault button
-            OutlinedButton(
-                onClick = onOpenVault,
-                border = BorderStroke(1.dp, BooyahGold.copy(alpha = 0.6f)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(48.dp).testTag("open_vault_button")
-            ) {
-                Icon(Icons.Filled.Checkroom, contentDescription = null, tint = BooyahGold, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("COFRE & SKINS", style = MaterialTheme.typography.labelLarge, color = BooyahGold)
+            // Ranked Toggle (BR & CS) + Vault Button row
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (supportsRanked) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RankModeChip("CASUAL", !state.isRanked, SlateBorder, "toggle_casual") { onToggleRanked(false) }
+                        RankModeChip("RANKEADO", state.isRanked, TacticalAmber, "toggle_ranked") { onToggleRanked(true) }
+                    }
+                }
+                OutlinedButton(
+                    onClick = onOpenVault,
+                    border = BorderStroke(1.dp, BooyahGold.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(48.dp).testTag("open_vault_button")
+                ) {
+                    Icon(Icons.Filled.Checkroom, contentDescription = null, tint = BooyahGold, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("COFRE", style = MaterialTheme.typography.labelLarge, color = BooyahGold, fontSize = 11.sp)
+                }
             }
 
             // Classic Arsenal strip
@@ -237,13 +292,13 @@ fun LobbyOverlay(
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, SlateBorder)
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
-                            Text(w.shortTag, style = MaterialTheme.typography.labelSmall, color = GlooCyan, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(w.shortTag, style = MaterialTheme.typography.labelSmall, color = GlooCyan, fontWeight = FontWeight.Bold, fontSize = 8.sp)
                             Text(
                                 text = if (w == WeaponType.DESERT) "DESERT" else w.displayName,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White,
-                                fontSize = 10.sp
+                                fontSize = 9.sp
                             )
                         }
                     }
@@ -251,48 +306,47 @@ fun LobbyOverlay(
             }
         }
 
-        // BOTTOM-RIGHT: Play / Open LAN Room CTA
+        // BOTTOM-RIGHT: Play CTA
+        val ctaAccent = when (state.playMode) {
+            GamePlayMode.BATTLE_ROYALE -> TacticalAmber
+            GamePlayMode.CLASH_SQUAD -> GlooCyan
+            GamePlayMode.GLADIATORS_X1 -> CapaCrimson
+            GamePlayMode.TRAINING -> BooyahGold
+            GamePlayMode.LAN_BR -> SafeGreen
+        }
+        val ctaLabel = when {
+            !state.worldReady -> stringResource(R.string.loading_world)
+            state.playMode == GamePlayMode.BATTLE_ROYALE -> if (state.isRanked) "BR RANKEADO" else "JOGAR BR"
+            state.playMode == GamePlayMode.CLASH_SQUAD -> if (state.isRanked) "CS RANKEADO" else "JOGAR CS"
+            state.playMode == GamePlayMode.GLADIATORS_X1 -> "DUELAR X1"
+            state.playMode == GamePlayMode.TRAINING -> "TREINAR"
+            else -> "ABRIR SALA"
+        }
         Button(
             onClick = onPlay,
             enabled = state.worldReady,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = when (state.playMode) {
-                    GamePlayMode.TRAINING -> GlooCyan
-                    GamePlayMode.LAN_BR -> SafeGreen
-                    GamePlayMode.BATTLE_ROYALE -> TacticalAmber
-                },
-                contentColor = Color(0xFF0A0F14)
-            ),
+            colors = ButtonDefaults.buttonColors(containerColor = ctaAccent, contentColor = Color(0xFF0A0F14)),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .testTag("play_button")
                 .height(56.dp)
-                .width(214.dp)
+                .width(226.dp)
         ) {
             Icon(
                 imageVector = if (state.playMode == GamePlayMode.LAN_BR) Icons.Filled.Wifi else Icons.Filled.PlayArrow,
                 contentDescription = null,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = when {
-                    !state.worldReady -> stringResource(R.string.loading_world)
-                    state.playMode == GamePlayMode.TRAINING -> "TREINAR"
-                    state.playMode == GamePlayMode.LAN_BR -> "ABRIR SALA"
-                    else -> stringResource(R.string.play)
-                },
-                style = MaterialTheme.typography.headlineMedium,
-                fontSize = 19.sp
-            )
+            Text(text = ctaLabel, style = MaterialTheme.typography.headlineMedium, fontSize = 18.sp)
         }
     }
 
     if (editNickOpen) {
         AlertDialog(
             onDismissRequest = { editNickOpen = false },
-            containerColor = com.zonadecapa.ui.theme.ObsidianSurface,
+            containerColor = ObsidianSurface,
             title = { Text("Editar Nickname", color = Color.White, style = MaterialTheme.typography.headlineMedium) },
             text = {
                 OutlinedTextField(
@@ -310,16 +364,32 @@ fun LobbyOverlay(
                         editNickOpen = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color(0xFF140A00))
-                ) {
-                    Text("SALVAR")
-                }
+                ) { Text("SALVAR") }
             },
             dismissButton = {
-                TextButton(onClick = { editNickOpen = false }) {
-                    Text("CANCELAR", color = MutedText)
-                }
+                TextButton(onClick = { editNickOpen = false }) { Text("CANCELAR", color = MutedText) }
             }
         )
+    }
+}
+
+@Composable
+private fun RankModeChip(label: String, active: Boolean, accent: Color, testTag: String, onClick: () -> Unit) {
+    Surface(
+        color = if (active) accent.copy(alpha = 0.25f) else ObsidianHud,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) accent else SlateBorder),
+        modifier = Modifier.testTag(testTag).height(48.dp).clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontSize = 10.sp,
+                color = if (active) accent else MutedText,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -331,12 +401,12 @@ private fun StatChip(icon: androidx.compose.ui.graphics.vector.ImageVector, tint
         border = BorderStroke(1.dp, SlateBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, fontSize = 14.sp, color = Color.White)
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+            Text(value, style = MaterialTheme.typography.titleMedium, fontSize = 13.sp, color = Color.White)
         }
     }
 }

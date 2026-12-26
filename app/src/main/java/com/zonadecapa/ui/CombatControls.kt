@@ -269,12 +269,14 @@ fun MiniMapRadar(
     playerYawDeg: Float,
     safeZone: SafeZoneState,
     dots: List<MinimapDot>,
+    plane: com.zonadecapa.game.PlaneFlightState = com.zonadecapa.game.PlaneFlightState(),
+    isAirborne: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val worldSpanMeters = 108f
+    val worldSpanMeters = if (isAirborne) 2250f else 180f
     Canvas(
         modifier = modifier
-            .size(96.dp)
+            .size(if (isAirborne) 112.dp else 96.dp)
             .clip(CircleShape)
             .background(Color(0xFF145B7A)) // Tropical ocean backdrop
             .border(1.5.dp, SlateBorder, CircleShape)
@@ -283,63 +285,51 @@ fun MiniMapRadar(
         val cy = size.height / 2f
         val scale = (size.width * 0.48f) / worldSpanMeters
 
-        fun toX(wx: Float): Float = cx + (wx - playerX) * scale
-        fun toY(wz: Float): Float = cy + (wz - playerZ) * scale
+        fun toX(wx: Float): Float = if (isAirborne) cx + wx * scale else cx + (wx - playerX) * scale
+        fun toY(wz: Float): Float = if (isAirborne) cy + wz * scale else cy + (wz - playerZ) * scale
 
-        // Sandy shoreline perimeter & lush island disc
+        // Sandy shoreline perimeter & lush 4.8 km island disc
         drawCircle(
             color = Color(0xFFD6BD84),
-            radius = 102f * scale,
+            radius = 2060f * scale,
             center = Offset(toX(0f), toY(0f))
         )
         drawCircle(
             color = Color(0xFF3E6F33),
-            radius = 94f * scale,
+            radius = 1980f * scale,
             center = Offset(toX(0f), toY(0f))
         )
 
-        // Asphalt cross roads (N/S and E/W)
+        // Highway cross roads spanning the massive island
         val roadCol = Color(0xFF3E444B)
-        drawLine(roadCol, Offset(toX(0f), toY(-89f)), Offset(toX(0f), toY(89f)), strokeWidth = 7.6f * scale)
-        drawLine(roadCol, Offset(toX(-89f), toY(0f)), Offset(toX(89f), toY(0f)), strokeWidth = 7.6f * scale)
+        val roadStroke = (if (isAirborne) 28f else 7.6f) * scale
+        drawLine(roadCol, Offset(toX(0f), toY(-1850f)), Offset(toX(0f), toY(1850f)), strokeWidth = roadStroke.coerceAtLeast(1.4f))
+        drawLine(roadCol, Offset(toX(-1850f), toY(0f)), Offset(toX(1850f), toY(0f)), strokeWidth = roadStroke.coerceAtLeast(1.4f))
 
         // Central Clock Tower concrete plaza & tower footprint
         drawRect(
             color = Color(0xFFB5AC99),
             topLeft = Offset(toX(-21f), toY(-21f)),
-            size = androidx.compose.ui.geometry.Size(42f * scale, 42f * scale)
+            size = androidx.compose.ui.geometry.Size((42f * scale).coerceAtLeast(4f), (42f * scale).coerceAtLeast(4f))
         )
         drawRect(
             color = Color(0xFF8A4E36),
             topLeft = Offset(toX(-4.5f), toY(-4.5f)),
-            size = androidx.compose.ui.geometry.Size(9f * scale, 9f * scale)
+            size = androidx.compose.ui.geometry.Size((9f * scale).coerceAtLeast(2f), (9f * scale).coerceAtLeast(2f))
         )
 
-        // Factory / Galpão (North)
-        drawRect(
-            color = Color(0xFF5D6A77),
-            topLeft = Offset(toX(-22f), toY(-75f)),
-            size = androidx.compose.ui.geometry.Size(44f * scale, 30f * scale)
+        // Outer named sector markers
+        val sectorCoords = listOf(
+            0f to -640f, 680f to -420f, 760f to 440f, -620f to -540f,
+            -780f to 260f, 0f to 780f, -1240f to -110f, 1260f to -40f
         )
-
-        // Six 2-story houses
-        val houseCoords = listOf(
-            -44f to -28f, 44f to -28f, -46f to 28f, 46f to 28f, -66f to 0f, 66f to 4f
-        )
-        for ((hx, hz) in houseCoords) {
-            drawRect(
-                color = Color(0xFF9F4C34),
-                topLeft = Offset(toX(hx - 6f), toY(hz - 4.8f)),
-                size = androidx.compose.ui.geometry.Size(12f * scale, 9.6f * scale)
+        for ((sx, sz) in sectorCoords) {
+            drawCircle(
+                color = Color(0xFFD6B98C),
+                radius = if (isAirborne) 3.2f else (18f * scale).coerceAtLeast(2.5f),
+                center = Offset(toX(sx), toY(sz))
             )
         }
-
-        // Southern stone bridge crossing cove at (32, 74)
-        drawRect(
-            color = Color(0xFF9C988F),
-            topLeft = Offset(toX(20f), toY(70.3f)),
-            size = androidx.compose.ui.geometry.Size(24f * scale, 7.4f * scale)
-        )
 
         // Radar range ring
         drawCircle(Color.White.copy(alpha = 0.14f), size.width * 0.28f, Offset(cx, cy), style = Stroke(1f))
@@ -349,7 +339,7 @@ fun MiniMapRadar(
             color = GlooCyan,
             radius = safeZone.currentRadius * scale,
             center = Offset(toX(safeZone.currentX), toY(safeZone.currentZ)),
-            style = Stroke(width = 2.2f)
+            style = Stroke(width = 2.0f)
         )
 
         // Next Safe Zone dashed circle
@@ -357,32 +347,55 @@ fun MiniMapRadar(
             color = Color.White.copy(alpha = 0.72f),
             radius = safeZone.nextRadius * scale,
             center = Offset(toX(safeZone.nextX), toY(safeZone.nextZ)),
-            style = Stroke(width = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
+            style = Stroke(width = 1.4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
         )
 
+        // Airplane flight path dashed amber line
+        if (plane.active || isAirborne) {
+            drawLine(
+                color = TacticalAmber.copy(alpha = 0.85f),
+                start = Offset(toX(plane.startX), toY(plane.startZ)),
+                end = Offset(toX(plane.endX), toY(plane.endZ)),
+                strokeWidth = 2.2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f))
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 4.2f,
+                center = Offset(toX(plane.x), toY(plane.z))
+            )
+        }
+
         for (dot in dots) {
-            val dx = cx + dot.relX * scale
-            val dy = cy + dot.relZ * scale
+            val dx = if (isAirborne) cx + (playerX + dot.relX) * scale else cx + dot.relX * scale
+            val dy = if (isAirborne) cy + (playerZ + dot.relZ) * scale else cy + dot.relZ * scale
             if (hypot(dx - cx, dy - cy) > size.width * 0.46f) continue
             val col = when (dot.kind) {
-                "enemy_fire" -> CapaCrimson
+                "enemy_fire", "enemy" -> CapaCrimson
                 "training_bot" -> TacticalAmber
+                "ally" -> Color(0xFF39E6C4)
                 "gloo" -> GlooCyan
                 else -> BodyGold
             }
-            val r = if (dot.kind == "enemy_fire" || dot.kind == "training_bot") 4.2f else 2.6f
+            val r = when (dot.kind) {
+                "enemy_fire", "training_bot" -> 4.0f
+                "ally" -> 3.6f
+                else -> 2.4f
+            }
             drawCircle(col, r, Offset(dx, dy))
         }
 
-        // Player heading arrow in center
+        // Player heading arrow
+        val px = if (isAirborne) toX(playerX) else cx
+        val py = if (isAirborne) toY(playerZ) else cy
         val rad = Math.toRadians(playerYawDeg.toDouble()).toFloat()
         val fx = sin(rad)
         val fz = -cos(rad)
         val rx = cos(rad)
         val rz = sin(rad)
-        val tip = Offset(cx + fx * 9f, cy + fz * 9f)
-        val left = Offset(cx - fx * 6f - rx * 5.5f, cy - fz * 6f - rz * 5.5f)
-        val right = Offset(cx - fx * 6f + rx * 5.5f, cy - fz * 6f + rz * 5.5f)
+        val tip = Offset(px + fx * 8.5f, py + fz * 8.5f)
+        val left = Offset(px - fx * 5.5f - rx * 5f, py - fz * 5.5f - rz * 5f)
+        val right = Offset(px - fx * 5.5f + rx * 5f, py - fz * 5.5f + rz * 5f)
         val path = Path().apply {
             moveTo(tip.x, tip.y)
             lineTo(left.x, left.y)
@@ -392,3 +405,4 @@ fun MiniMapRadar(
         drawPath(path, TacticalAmber)
     }
 }
+

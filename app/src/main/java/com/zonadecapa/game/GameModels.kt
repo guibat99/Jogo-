@@ -10,10 +10,28 @@ enum class GameScreenMode {
     RESULT
 }
 
-enum class GamePlayMode(val label: String) {
-    BATTLE_ROYALE("BATTLE ROYALE"),
-    TRAINING("TREINO DE CAPA"),
-    LAN_BR("SALA LOCAL")
+enum class GamePlayMode(val label: String, val shortLabel: String) {
+    BATTLE_ROYALE("BATTLE ROYALE", "BR"),
+    CLASH_SQUAD("CS 4v4", "CS"),
+    GLADIATORS_X1("X1 GLADIADORES", "X1"),
+    TRAINING("TREINO DE CAPA", "TREINO"),
+    LAN_BR("SALA LOCAL", "LAN")
+}
+
+enum class MatchPhase {
+    WAITING_ISLAND,
+    AIRPLANE,
+    FREEFALL,
+    PARACHUTING,
+    CS_BUY,
+    COMBAT,
+    ROUND_END
+}
+
+enum class TeamSide {
+    NONE,
+    BLUE,
+    RED
 }
 
 enum class AimLockState {
@@ -85,7 +103,8 @@ enum class WeaponType(
     val gunColorG: Float,
     val gunColorB: Float,
     val pellets: Int = 1,
-    val startReserveAmmo: Int = 90
+    val startReserveAmmo: Int = 90,
+    val csCost: Int = 800
 ) {
     MP40(
         displayName = "MP40",
@@ -104,7 +123,8 @@ enum class WeaponType(
         gunHeightScale = 0.16f,
         gunColorR = 0.18f, gunColorG = 0.22f, gunColorB = 0.26f,
         pellets = 1,
-        startReserveAmmo = 112
+        startReserveAmmo = 112,
+        csCost = 1400
     ),
     M1887(
         displayName = "M1887",
@@ -123,7 +143,8 @@ enum class WeaponType(
         gunHeightScale = 0.14f,
         gunColorR = 0.48f, gunColorG = 0.30f, gunColorB = 0.18f,
         pellets = 5,
-        startReserveAmmo = 20
+        startReserveAmmo = 20,
+        csCost = 1700
     ),
     DESERT(
         displayName = "Desert Eagle",
@@ -142,7 +163,8 @@ enum class WeaponType(
         gunHeightScale = 0.15f,
         gunColorR = 0.78f, gunColorG = 0.80f, gunColorB = 0.84f,
         pellets = 1,
-        startReserveAmmo = 35
+        startReserveAmmo = 35,
+        csCost = 500
     ),
     SCAR(
         displayName = "SCAR",
@@ -161,7 +183,8 @@ enum class WeaponType(
         gunHeightScale = 0.18f,
         gunColorR = 0.88f, gunColorG = 0.62f, gunColorB = 0.18f,
         pellets = 1,
-        startReserveAmmo = 120
+        startReserveAmmo = 120,
+        csCost = 1600
     )
 }
 
@@ -178,6 +201,7 @@ data class Combatant(
     val isPlayer: Boolean,
     val skin: CharacterSkin,
     var skinStyleId: String = "classic",
+    var team: TeamSide = TeamSide.NONE,
     var x: Float,
     var y: Float,
     var z: Float,
@@ -188,6 +212,9 @@ data class Combatant(
     var isCrouching: Boolean = false,
     var isMoving: Boolean = false,
     var isSprinting: Boolean = false,
+    var inPlane: Boolean = false,
+    var isFreefalling: Boolean = false,
+    var isParachuting: Boolean = false,
     var hp: Int = 200,
     var maxHp: Int = 200,
     var armor: Int = 50,
@@ -212,6 +239,7 @@ data class Combatant(
     var aiTargetEnemyId: Int = -1,
     var aiBurstTimer: Float = 0f,
     var aiGlooCooldown: Float = 0f,
+    var aiJumpTime: Float = 0f,
     var aiSkill: Float = 0.5f,
     var kills: Int = 0,
     var headshots: Int = 0,
@@ -266,18 +294,54 @@ data class LootCrate(
     val items: MutableList<LootItem>
 )
 
+@Immutable
+data class PlaneFlightState(
+    val active: Boolean = false,
+    val startX: Float = -1800f,
+    val startZ: Float = -1200f,
+    val endX: Float = 1800f,
+    val endZ: Float = 1200f,
+    val altitudeY: Float = 165f,
+    val progress: Float = 0f,
+    val x: Float = 0f,
+    val z: Float = 0f,
+    val yawDeg: Float = 45f
+)
+
 data class SafeZoneState(
     val phase: Int = 1,
     val currentX: Float = 0f,
     val currentZ: Float = 0f,
-    val currentRadius: Float = 104f,
+    val currentRadius: Float = 1950f,
     val nextX: Float = 0f,
     val nextZ: Float = 0f,
-    val nextRadius: Float = 66f,
+    val nextRadius: Float = 1200f,
     val isShrinking: Boolean = false,
-    val timeRemaining: Float = 24f,
-    val damagePerSecond: Float = 4f
+    val timeRemaining: Float = 30f,
+    val damagePerSecond: Float = 3f
 )
+
+@Immutable
+data class CsShopOffer(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val cost: Int,
+    val weaponType: WeaponType? = null,
+    val kind: String = "WEAPON" // WEAPON, ARMOR, GLOO, MEDKIT
+)
+
+object CsShopCatalog {
+    val offers: List<CsShopOffer> = listOf(
+        CsShopOffer("desert", "Desert Eagle", "Pistola • Capa Letal", 500, WeaponType.DESERT, "WEAPON"),
+        CsShopOffer("mp40", "MP40", "SMG • Cadência Alta", 1400, WeaponType.MP40, "WEAPON"),
+        CsShopOffer("scar", "SCAR", "Rifle • Precisão", 1600, WeaponType.SCAR, "WEAPON"),
+        CsShopOffer("m1887", "M1887", "12 Dois Tiros", 1700, WeaponType.M1887, "WEAPON"),
+        CsShopOffer("armor", "Colete Nvl 3", "+100 Blindagem", 600, null, "ARMOR"),
+        CsShopOffer("gloo", "Parede de Gel x2", "Cobertura Instantânea", 300, null, "GLOO"),
+        CsShopOffer("medkit", "Kit Médico x2", "Recupera HP", 250, null, "MEDKIT")
+    )
+}
 
 @Immutable
 data class FloatingDamage(
@@ -293,7 +357,7 @@ data class FloatingDamage(
 @Immutable
 data class DamageIndicator(
     val id: Long,
-    val angleDeg: Float, // 0 = front, 90 = right, 180 = back, -90 = left
+    val angleDeg: Float,
     val alpha: Float
 )
 
@@ -323,7 +387,7 @@ data class KillFeedEntry(
 data class MinimapDot(
     val relX: Float,
     val relZ: Float,
-    val kind: String // "enemy_fire", "loot", "gloo", "training_bot"
+    val kind: String // "enemy_fire", "loot", "gloo", "training_bot", "ally", "enemy"
 )
 
 @Immutable
@@ -349,10 +413,16 @@ data class PlayerProfile(
     val totalBooyahs: Int = 0,
     val bestKills: Int = 0,
     val bestCapaStreak: Int = 0,
-    val totalMatches: Int = 0
+    val totalMatches: Int = 0,
+    val brRankPoints: Int = 0,
+    val csRankPoints: Int = 0,
+    val csWins: Int = 0,
+    val x1Wins: Int = 0
 ) {
     val xpForNextLevel: Int get() = 120 + (level - 1) * 80
     val xpProgress: Float get() = (xp.toFloat() / xpForNextLevel.toFloat()).coerceIn(0f, 1f)
+    val brRankTier: RankTier get() = RankTier.fromPoints(brRankPoints)
+    val csRankTier: RankTier get() = RankTier.fromPoints(csRankPoints)
 }
 
 @Immutable
@@ -386,7 +456,8 @@ data class ScoreboardRow(
     val pingMs: Int,
     val alive: Boolean,
     val isLocal: Boolean,
-    val isHuman: Boolean
+    val isHuman: Boolean,
+    val team: TeamSide = TeamSide.NONE
 )
 
 @Immutable
@@ -427,6 +498,9 @@ data class TrainingStats(
 @Immutable
 data class MatchSummary(
     val isBooyah: Boolean,
+    val titleText: String = if (isBooyah) "BOOYAH!" else "ELIMINADO",
+    val playMode: GamePlayMode = GamePlayMode.BATTLE_ROYALE,
+    val isRanked: Boolean = false,
     val rank: Int,
     val totalPlayers: Int,
     val kills: Int,
@@ -438,6 +512,12 @@ data class MatchSummary(
     val earnedGold: Int,
     val earnedXp: Int,
     val leveledUp: Boolean,
+    val rankPointsDelta: Int = 0,
+    val newRankPoints: Int = 0,
+    val rankTierBefore: RankTier = RankTier.TERRA,
+    val rankTierAfter: RankTier = RankTier.TERRA,
+    val csBlueScore: Int = 0,
+    val csRedScore: Int = 0,
     val scoreboard: List<ScoreboardRow> = emptyList()
 ) {
     val headshotRatePercent: Int
@@ -448,8 +528,25 @@ data class MatchSummary(
 data class GameUiState(
     val mode: GameScreenMode = GameScreenMode.LOBBY,
     val playMode: GamePlayMode = GamePlayMode.BATTLE_ROYALE,
+    val isRanked: Boolean = true,
+    val matchPhase: MatchPhase = MatchPhase.COMBAT,
+    val phaseTimer: Float = 0f,
+    val altitudeMeters: Float = 0f,
+    val currentSectorName: String = "Torre do Relógio",
+    val plane: PlaneFlightState = PlaneFlightState(),
+    val csBlueScore: Int = 0,
+    val csRedScore: Int = 0,
+    val csRoundNumber: Int = 1,
+    val csCoins: Int = 800,
+    val csShopOpen: Boolean = false,
+    val csAliveBlue: Int = 4,
+    val csAliveRed: Int = 4,
+    val roundBannerText: String = "",
+    val roundBannerAlpha: Float = 0f,
+    val x1WeaponChoiceOpen: Boolean = false,
     val settingsOpen: Boolean = false,
     val vaultOpen: Boolean = false,
+    val rankRoadmapOpen: Boolean = false,
     val lanRoomOpen: Boolean = false,
     val scoreboardOpen: Boolean = false,
     val settings: PlayerSettings = PlayerSettings(),
@@ -459,8 +556,8 @@ data class GameUiState(
     val maxHp: Int = 200,
     val armor: Int = 50,
     val maxArmor: Int = 100,
-    val aliveCount: Int = 12,
-    val totalCount: Int = 12,
+    val aliveCount: Int = 50,
+    val totalCount: Int = 50,
     val kills: Int = 0,
     val pingMs: Int = 0,
     val activeSlotIndex: Int = 0,
@@ -500,5 +597,7 @@ data class GameUiState(
     val trainingStats: TrainingStats = TrainingStats(),
     val summary: MatchSummary? = null,
     val worldReady: Boolean = false,
+    val userEmail: String? = null,
+    val cloudSyncStatus: String = "Local",
     val errorMessage: String? = null
 )

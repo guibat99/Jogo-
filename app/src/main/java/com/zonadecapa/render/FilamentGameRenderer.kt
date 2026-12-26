@@ -33,9 +33,11 @@ import com.zonadecapa.game.CharacterSkin
 import com.zonadecapa.game.GameEngine
 import com.zonadecapa.game.GamePlayMode
 import com.zonadecapa.game.GameScreenMode
+import com.zonadecapa.game.MatchPhase
 import com.zonadecapa.game.SkinCatalog
 import com.zonadecapa.game.TerrainMap
 import com.zonadecapa.game.WeaponType
+import com.zonadecapa.game.ObstacleBox
 import java.nio.ByteBuffer
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -101,6 +103,18 @@ class FilamentGameRenderer(
     private var terrainMap: TerrainMap? = null
 
     private var mapAsset: FilamentAsset? = null
+    private var outerMapAsset: FilamentAsset? = null
+    private var planeAsset: FilamentAsset? = null
+    private var planeSlot: PropRenderSlot? = null
+    private var planeBaseScale: Float = 1f
+    private var planeCenterX: Float = 0f
+    private var planeCenterY: Float = 0f
+    private var planeCenterZ: Float = 0f
+    private var parachuteAsset: FilamentAsset? = null
+    private val parachuteSlots = mutableListOf<PropRenderSlot>()
+    private var sectorBoxAsset: FilamentAsset? = null
+    private val sectorBoxSlots = mutableListOf<PropRenderSlot>()
+    private var sectorObstacles: List<ObstacleBox> = emptyList()
     private var soldierAsset: FilamentAsset? = null
     private var rivalAsset: FilamentAsset? = null
     private var glooAsset: FilamentAsset? = null
@@ -167,17 +181,17 @@ class FilamentGameRenderer(
                 .contrast(1.10f)
                 .build(engine)
         )
-        // Distant crisp tropical horizon fog so landmarks across 240m island remain razor-sharp
+        // Distant crisp tropical horizon fog suited to 4.8 km Bermuda Island & airplane flight
         view.fogOptions = View.FogOptions().apply {
             enabled = true
-            distance = 138f
-            maximumOpacity = 0.30f
-            height = 46f
-            heightFalloff = 0.04f
-            color = floatArrayOf(0.42f, 0.72f, 0.94f)
-            density = 0.0018f
-            inScatteringStart = 104f
-            inScatteringSize = 36f
+            distance = 480f
+            maximumOpacity = 0.34f
+            height = 240f
+            heightFalloff = 0.008f
+            color = floatArrayOf(0.46f, 0.74f, 0.94f)
+            density = 0.00055f
+            inScatteringStart = 320f
+            inScatteringSize = 180f
             fogColorFromIbl = false
         }
 
@@ -233,7 +247,7 @@ class FilamentGameRenderer(
         val map = TerrainMap.loadFromAssets(context)
         terrainMap = map
 
-        // 1. Custom textured 240m Bermuda Arena (identity transform, embedded PNG PBR textures intact!)
+        // 1. Custom textured 240m central Bermuda Arena (identity transform, embedded PNG PBR textures intact!)
         readAssetBytes("models/bermuda_arena.glb")?.let { buf ->
             val asset = assetLoader.createAsset(buf)
             if (asset != null) {
@@ -245,6 +259,63 @@ class FilamentGameRenderer(
                 tm.setTransform(inst, tempMat)
                 scene.addEntities(asset.entities)
                 mapAsset = asset
+            }
+        }
+
+        // 1b. 400x area-expanded outer island terrain, beaches, highways & ocean plate
+        readAssetBytes("models/bermuda_outer_terrain.glb")?.let { buf ->
+            val asset = assetLoader.createAsset(buf)
+            if (asset != null) {
+                resourceLoader.loadResources(asset)
+                val tm = engine.transformManager
+                if (!tm.hasComponent(asset.root)) tm.create(asset.root)
+                val inst = tm.getInstance(asset.root)
+                Matrix.setIdentityM(tempMat, 0)
+                tm.setTransform(inst, tempMat)
+                scene.addEntities(asset.entities)
+                outerMapAsset = asset
+            }
+        }
+
+        // 1c. 3D Free Fire Airplane (`freefire_plane.glb`)
+        readAssetBytes("models/freefire_plane.glb")?.let { buf ->
+            val instances = arrayOfNulls<FilamentInstance>(1)
+            val asset = assetLoader.createInstancedAsset(buf, instances)
+            if (asset != null) {
+                resourceLoader.loadResources(asset)
+                val box = asset.boundingBox
+                val maxSpan = maxOf(box.halfExtent[0], box.halfExtent[1], box.halfExtent[2]) * 2f
+                planeBaseScale = 52f / maxSpan.coerceAtLeast(0.5f)
+                planeCenterX = box.center[0]
+                planeCenterY = box.center[1]
+                planeCenterZ = box.center[2]
+                planeSlot = instances[0]?.let { PropRenderSlot(it) }
+                planeAsset = asset
+            }
+        }
+
+        // 1d. Tactical Parafoil Parachute canopies (pool of 12)
+        readAssetBytes("models/parachute_canopy.glb")?.let { buf ->
+            val instances = arrayOfNulls<FilamentInstance>(12)
+            val asset = assetLoader.createInstancedAsset(buf, instances)
+            if (asset != null) {
+                resourceLoader.loadResources(asset)
+                instances.forEach { fi -> if (fi != null) parachuteSlots += PropRenderSlot(fi) }
+                parachuteAsset = asset
+            }
+        }
+
+        // 1e. 1:1 outer sector buildings & tactical cover boxes (pool of 48 nearest)
+        sectorObstacles = map.obstacles.filter {
+            it.kind.startsWith("sector_") || (kotlin.math.abs(it.minX) > 105f || kotlin.math.abs(it.minZ) > 105f)
+        }
+        readAssetBytes("models/world_box.glb")?.let { buf ->
+            val instances = arrayOfNulls<FilamentInstance>(48)
+            val asset = assetLoader.createInstancedAsset(buf, instances)
+            if (asset != null) {
+                resourceLoader.loadResources(asset)
+                instances.forEach { fi -> if (fi != null) sectorBoxSlots += PropRenderSlot(fi) }
+                sectorBoxAsset = asset
             }
         }
 
@@ -371,7 +442,7 @@ class FilamentGameRenderer(
             val pool = mutableListOf<PropRenderSlot>()
             weaponPools[wt] = pool
             readAssetBytes(path)?.let { buf ->
-                val instances = arrayOfNulls<FilamentInstance>(13)
+                val instances = arrayOfNulls<FilamentInstance>(16)
                 val asset = assetLoader.createInstancedAsset(buf, instances)
                 if (asset != null) {
                     resourceLoader.loadResources(asset)
@@ -541,6 +612,10 @@ class FilamentGameRenderer(
         try {
             val allAssets = buildList {
                 mapAsset?.let(this::add)
+                outerMapAsset?.let(this::add)
+                planeAsset?.let(this::add)
+                parachuteAsset?.let(this::add)
+                sectorBoxAsset?.let(this::add)
                 soldierAsset?.let(this::add)
                 rivalAsset?.let(this::add)
                 glooAsset?.let(this::add)
@@ -600,56 +675,162 @@ class FilamentGameRenderer(
         lobbyRivalSlot?.let { setSlotVisible(it, false) }
 
         val fog = view.fogOptions
-        if (state.outsideZone) {
+        if (state.outsideZone && state.matchPhase == MatchPhase.COMBAT) {
             fog.color = floatArrayOf(0.84f, 0.24f, 0.26f)
             fog.density = 0.012f
             fog.distance = 22f
             fog.maximumOpacity = 0.62f
+        } else if (state.matchPhase == MatchPhase.AIRPLANE || state.matchPhase == MatchPhase.FREEFALL || state.matchPhase == MatchPhase.PARACHUTING) {
+            fog.color = floatArrayOf(0.46f, 0.74f, 0.94f)
+            fog.density = 0.00028f
+            fog.distance = 1200f
+            fog.maximumOpacity = 0.28f
         } else {
-            fog.color = floatArrayOf(0.42f, 0.72f, 0.94f)
-            fog.density = 0.0018f
-            fog.distance = 138f
-            fog.maximumOpacity = 0.30f
+            fog.color = floatArrayOf(0.46f, 0.74f, 0.94f)
+            fog.density = 0.00055f
+            fog.distance = 480f
+            fog.maximumOpacity = 0.34f
         }
         view.fogOptions = fog
 
         val cam = gameEngine.cameraPose
-        camera.setProjection(cam.fovDeg.toDouble(), lastAspect, 0.15, 420.0, Camera.Fov.VERTICAL)
+        camera.setProjection(cam.fovDeg.toDouble(), lastAspect, 0.2, 4800.0, Camera.Fov.VERTICAL)
         camera.lookAt(
             cam.eyeX.toDouble(), cam.eyeY.toDouble(), cam.eyeZ.toDouble(),
             cam.lookX.toDouble(), cam.lookY.toDouble(), cam.lookZ.toDouble(),
             0.0, 1.0, 0.0
         )
 
-        val activeIds = mutableSetOf<Int>()
-        var shadowIdx = 0
-        var flashIdx = 0
-        val usedWeapons = mutableMapOf<WeaponType, Int>()
         val tm = engine.transformManager
 
-        for (c in gameEngine.combatants) {
-            activeIds += c.id
+        // Sync 3D Airplane (`freefire_plane.glb`)
+        planeSlot?.let { ps ->
+            val plane = gameEngine.planeState
+            setPropVisible(ps, plane.active)
+            if (plane.active) {
+                val pti = tm.getInstance(ps.instance.root)
+                if (pti != 0) {
+                    val bankDeg = sin(elapsedTime * 0.9f) * 3.5f
+                    Matrix.setIdentityM(tempMat, 0)
+                    Matrix.translateM(tempMat, 0, plane.x, plane.altitudeY, plane.z)
+                    Matrix.rotateM(tempMat, 0, -plane.yawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(tempMat, 0, bankDeg, 0f, 0f, 1f)
+                    Matrix.scaleM(tempMat, 0, planeBaseScale, planeBaseScale, planeBaseScale)
+                    Matrix.translateM(tempMat, 0, -planeCenterX, -planeCenterY, -planeCenterZ)
+                    tm.setTransform(pti, tempMat)
+                }
+            }
+        }
+
+        // Sync nearest 48 outer sector buildings/cover obstacles
+        if (sectorBoxSlots.isNotEmpty() && sectorObstacles.isNotEmpty()) {
+            val visibleObstacles = sectorObstacles
+                .asSequence()
+                .map { b ->
+                    val bx = (b.minX + b.maxX) * 0.5f - cam.eyeX
+                    val bz = (b.minZ + b.maxZ) * 0.5f - cam.eyeZ
+                    b to (bx * bx + bz * bz)
+                }
+                .filter { it.second <= 1800f * 1800f }
+                .sortedBy { it.second }
+                .take(sectorBoxSlots.size)
+                .toList()
+            for (i in sectorBoxSlots.indices) {
+                val slot = sectorBoxSlots[i]
+                if (i < visibleObstacles.size) {
+                    val b = visibleObstacles[i].first
+                    setPropVisible(slot, true)
+                    val ti = tm.getInstance(slot.instance.root)
+                    if (ti != 0) {
+                        val cx = (b.minX + b.maxX) * 0.5f
+                        val cy = (b.minY + b.maxY) * 0.5f
+                        val cz = (b.minZ + b.maxZ) * 0.5f
+                        val sx = (b.maxX - b.minX).coerceAtLeast(0.5f)
+                        val sy = (b.maxY - b.minY).coerceAtLeast(0.5f)
+                        val sz = (b.maxZ - b.minZ).coerceAtLeast(0.5f)
+                        Matrix.setIdentityM(tempMat, 0)
+                        Matrix.translateM(tempMat, 0, cx, cy, cz)
+                        Matrix.scaleM(tempMat, 0, sx, sy, sz)
+                        tm.setTransform(ti, tempMat)
+                    }
+                    when {
+                        b.kind == "sector_building" -> tintInstance(slot.instance, 0.80f, 0.72f, 0.60f)
+                        b.kind == "sector_roof" -> tintInstance(slot.instance, 0.68f, 0.30f, 0.22f)
+                        else -> tintInstance(slot.instance, 0.48f, 0.54f, 0.58f)
+                    }
+                } else {
+                    setPropVisible(slot, false)
+                }
+            }
+        }
+
+        // Dynamic nearest-slot pooling so 50-player BR renders smoothly on mobile GPUs
+        val maxRenderPerSkin = 11
+        val soldierCandidates = gameEngine.combatants
+            .filter { !it.inPlane && it.skin == CharacterSkin.SOLDIER && (it.alive || it.deathTimer < 2.0f) }
+            .sortedWith(compareByDescending<com.zonadecapa.game.Combatant> { it.isPlayer }.thenBy {
+                val dx = it.x - cam.eyeX; val dz = it.z - cam.eyeZ; dx * dx + dz * dz
+            })
+            .take(maxRenderPerSkin)
+        val rivalCandidates = gameEngine.combatants
+            .filter { !it.inPlane && it.skin == CharacterSkin.RIVAL && (it.alive || it.deathTimer < 2.0f) }
+            .sortedWith(compareByDescending<com.zonadecapa.game.Combatant> { it.isPlayer }.thenBy {
+                val dx = it.x - cam.eyeX; val dz = it.z - cam.eyeZ; dx * dx + dz * dz
+            })
+            .take(maxRenderPerSkin)
+        val visibleCombatants = soldierCandidates + rivalCandidates
+
+        val activeIds = visibleCombatants.map { it.id }.toSet()
+        // Release slots for combatants no longer in visible set BEFORE allocating new ones
+        combatantSlotMap.keys.filter { it !in activeIds }.forEach { id ->
+            combatantSlotMap.remove(id)?.let { setSlotVisible(it, false) }
+        }
+
+        var shadowIdx = 0
+        var flashIdx = 0
+        var parachuteIdx = 0
+        val usedWeapons = mutableMapOf<WeaponType, Int>()
+
+        for (c in visibleCombatants) {
             val slot = combatantSlotMap.getOrPut(c.id) { allocateCharacterSlot(c.skin) }
-            val visible = c.alive || c.deathTimer < 2.0f
-            setSlotVisible(slot, visible)
-            if (!visible) continue
+            setSlotVisible(slot, true)
 
             applySkinStyle(slot, c.skinStyleId)
             placeCharacter(slot, c.x, c.y, c.z, c.yawDeg + 180f)
             updateCharacterAnimation(slot, c.animState, dt)
 
+            // Tactical Parafoil Parachute Canopy above parachuting combatants
+            if (c.isParachuting && c.alive && parachuteIdx < parachuteSlots.size) {
+                val chute = parachuteSlots[parachuteIdx++]
+                setPropVisible(chute, true)
+                val pti = tm.getInstance(chute.instance.root)
+                if (pti != 0) {
+                    val sway = sin(elapsedTime * 2.4f + c.id) * 4f
+                    Matrix.setIdentityM(tempMat, 0)
+                    Matrix.translateM(tempMat, 0, c.x, c.y, c.z)
+                    Matrix.rotateM(tempMat, 0, -c.yawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(tempMat, 0, sway, 0f, 0f, 1f)
+                    tm.setTransform(pti, tempMat)
+                }
+            }
+
             // Soft circular contact shadow anchored cleanly to ground surface
             if (shadowIdx < shadowSlots.size) {
                 val sh = shadowSlots[shadowIdx++]
-                setPropVisible(sh, true)
                 val gy = map.sampleHeight(c.x, c.z)
-                val ti = tm.getInstance(sh.instance.root)
-                if (ti != 0) {
-                    val s = (1f - ((c.y - gy) * 0.25f)).coerceIn(0.4f, 1.0f) * 1.15f
-                    Matrix.setIdentityM(tempMat, 0)
-                    Matrix.translateM(tempMat, 0, c.x, gy + 0.04f, c.z)
-                    Matrix.scaleM(tempMat, 0, s, 1f, s)
-                    tm.setTransform(ti, tempMat)
+                val alt = c.y - gy
+                if (alt < 12f) {
+                    setPropVisible(sh, true)
+                    val ti = tm.getInstance(sh.instance.root)
+                    if (ti != 0) {
+                        val s = (1f - (alt * 0.08f)).coerceIn(0.35f, 1.0f) * 1.15f
+                        Matrix.setIdentityM(tempMat, 0)
+                        Matrix.translateM(tempMat, 0, c.x, gy + 0.04f, c.z)
+                        Matrix.scaleM(tempMat, 0, s, 1f, s)
+                        tm.setTransform(ti, tempMat)
+                    }
+                } else {
+                    setPropVisible(sh, false)
                 }
             }
 
@@ -713,11 +894,9 @@ class FilamentGameRenderer(
                 }
             }
         }
-        combatantSlotMap.keys.filter { it !in activeIds }.forEach { id ->
-            combatantSlotMap.remove(id)?.let { setSlotVisible(it, false) }
-        }
         for (i in shadowIdx until shadowSlots.size) setPropVisible(shadowSlots[i], false)
         for (i in flashIdx until flashSlots.size) setPropVisible(flashSlots[i], false)
+        for (i in parachuteIdx until parachuteSlots.size) setPropVisible(parachuteSlots[i], false)
         weaponPools.forEach { (wt, pool) ->
             val start = usedWeapons.getOrDefault(wt, 0)
             for (i in start until pool.size) setPropVisible(pool[i], false)
@@ -919,6 +1098,9 @@ class FilamentGameRenderer(
 
     private fun syncLobbyShowcase(selectedSkin: CharacterSkin, equippedStyleId: String, map: TerrainMap, dt: Float) {
         combatantSlotMap.values.forEach { setSlotVisible(it, false) }
+        planeSlot?.let { setPropVisible(it, false) }
+        parachuteSlots.forEach { setPropVisible(it, false) }
+        sectorBoxSlots.forEach { setPropVisible(it, false) }
         glooSlots.forEach { setPropVisible(it, false) }
         lootSlots.forEach { setPropVisible(it, false) }
         lootRingSlots.forEach { setPropVisible(it, false) }
